@@ -1,0 +1,111 @@
+name: Build BreezeOS ISO
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DEBIAN_MIRROR: http://deb.debian.org/debian
+      DEBIAN_SECURITY: http://deb.debian.org/debian-security
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            live-build debootstrap debian-archive-keyring \
+            xorriso squashfs-tools mtools dosfstools cpio \
+            syslinux syslinux-common syslinux-utils isolinux \
+            grub-pc-bin grub-efi-amd64-bin grub-common
+
+      - name: Make debootstrap/keyring ready for Debian bookworm
+        run: |
+          test -e /usr/share/debootstrap/scripts/bookworm || \
+            sudo ln -s sid /usr/share/debootstrap/scripts/bookworm
+          ls -l /usr/share/keyrings/debian-archive-keyring.gpg
+          dpkg -l live-build debootstrap | tail -n 2
+
+      - name: Fix permissions in overlay
+        run: |
+          chmod +x overlay/opt/breezeos/bridge.py \
+                   overlay/etc/xdg/openbox/autostart \
+                   overlay/etc/skel/.xinitrc
+
+      - name: Configure live-build
+        run: |
+          mkdir -p build && cd build
+          sudo lb config \
+            --mode debian \
+            --system live \
+            --distribution bookworm \
+            --architectures amd64 \
+            --linux-flavours amd64 \
+            --archive-areas "main contrib non-free non-free-firmware" \
+            --mirror-bootstrap "$DEBIAN_MIRROR" \
+            --mirror-chroot "$DEBIAN_MIRROR" \
+            --mirror-chroot-security "$DEBIAN_SECURITY" \
+            --mirror-binary "$DEBIAN_MIRROR" \
+            --mirror-binary-security "$DEBIAN_SECURITY" \
+            --parent-mirror-bootstrap "$DEBIAN_MIRROR" \
+            --parent-mirror-chroot "$DEBIAN_MIRROR" \
+            --parent-mirror-chroot-security "$DEBIAN_SECURITY" \
+            --parent-mirror-binary "$DEBIAN_MIRROR" \
+            --parent-mirror-binary-security "$DEBIAN_SECURITY" \
+            --security true --updates true \
+            --debootstrap-options "--keyring=/usr/share/keyrings/debian-archive-keyring.gpg" \
+            --apt-recommends false \
+            --firmware-chroot true --firmware-binary false \
+            --debian-installer none \
+            --binary-image iso-hybrid \
+            --bootloaders "syslinux,grub-efi" \
+            --memtest none --win32-loader false \
+            --iso-application BreezeOS --iso-volume BREEZEOS \
+            --iso-publisher "BreezeOS" --image-name BreezeOS \
+            --bootappend-live "boot=live components quiet username=breeze user-fullname=BreezeOS hostname=breezeos locales=en_US.UTF-8 keyboard-layouts=us timezone=UTC"
+
+      - name: Inject overlay and package list
+        run: |
+          cd build
+          sudo mkdir -p config/includes.chroot_after_packages config/package-lists
+          sudo cp -a ../overlay/. config/includes.chroot_after_packages/
+          sudo cp ../packages/breezeos.list.chroot config/package-lists/
+          sudo find config/includes.chroot_after_packages -type f | sort
+
+      - name: Build ISO
+        run: |
+          cd build
+          sudo bash -c 'set -o pipefail; lb build 2>&1 | tee build.log'
+
+      - name: Collect ISO
+        run: |
+          mkdir -p out
+          ISO="$(ls build/*.iso | head -n1)"
+          sudo mv "$ISO" out/breezeos-amd64.iso
+          sudo chown "$USER" out/breezeos-amd64.iso
+          (cd out && sha256sum breezeos-amd64.iso | tee breezeos-amd64.iso.sha256)
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breezeos-iso
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build/build.log
+          if-no-files-found: ignore
