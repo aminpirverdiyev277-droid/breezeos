@@ -1,0 +1,24 @@
+# Sourced by openbox-session: keep long-running things in the background.
+xset s off
+xset s noblank
+xset -dpms
+
+python3 /opt/breezeos/bridge.py >>/tmp/breezeos-bridge.log 2>&1 &
+
+(
+  for i in $(seq 1 75); do
+    curl -fs -o /dev/null http://127.0.0.1:5555/healthz && break
+    sleep 0.2
+  done
+  chromium \
+    --kiosk \
+    --noerrdialogs --disable-infobars --no-first-run \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate,MediaRouter \
+    --password-store=basic \
+    --user-data-dir="$HOME/.config/breezeos-chromium" \
+    --disk-cache-dir=/tmp/breezeos-cache \
+    http://127.0.0.1:5555/
+  # If the browser exits, end the session; getty autologin restarts everything.
+  openbox --exit
+) &
