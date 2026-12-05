@@ -1,0 +1,36 @@
+# core / live
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+sudo
+locales
+ca-certificates
+curl
+dbus
+dbus-user-session
+libpam-systemd
+policykit-1
+# X / WM / browser
+xserver-xorg
+xinit
+x11-xserver-utils
+libgl1-mesa-dri
+openbox
+chromium
+chromium-sandbox
+fonts-dejavu-core
+fonts-liberation
+# network / audio
+network-manager
+wpasupplicant
+iw
+rfkill
+alsa-utils
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+# bridge
+python3
+python3-flask
