@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="breeze-token" content="__TOKEN__">
+<title>BreezeOS</title>
+<style>
+  :root{--bg:#0f1720;--card:#18222e;--fg:#e8eef5;--mute:#8fa1b3;--acc:#2bb4ff;--bad:#ff5d5d}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:24px}
+  header{display:flex;justify-content:space-between;align-items:baseline}
+  #clock{font-size:2.2rem;font-weight:300}
+  #host{color:var(--mute)}
+  form.search{display:flex;gap:8px;margin:20px 0}
+  input,button,select{font:inherit;border-radius:8px;border:1px solid #2a3a4b;background:#0c131b;color:var(--fg);padding:10px 12px}
+  form.search input{flex:1;font-size:1.1rem}
+  button{cursor:pointer;background:var(--acc);color:#04202f;border:0;font-weight:600}
+  button.ghost{background:#223142;color:var(--fg)}
+  button.danger{background:var(--bad);color:#2a0505}
+  .tiles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+  .tiles a{background:var(--card);color:var(--fg);text-decoration:none;padding:12px 18px;border-radius:10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .card{background:var(--card);border-radius:12px;padding:16px}
+  .card h2{margin:0 0 10px;font-size:1rem;color:var(--mute);font-weight:600}
+  .row{display:flex;gap:8px;align-items:center;margin:6px 0}
+  .net{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px;cursor:pointer}
+  .net:hover{background:#223142}
+  textarea{width:100%;height:140px;resize:vertical;font:inherit;background:#0c131b;color:var(--fg);border:1px solid #2a3a4b;border-radius:8px;padding:10px}
+  #msg{color:var(--mute);margin-top:14px;min-height:1.2em}
+</style>
+</head>
+<body>
+<header><div id="clock">--:--</div><div id="host"></div></header>
+
+<form class="search" action="https://www.bing.com/search" method="get">
+  <input name="q" placeholder="Search with Bing" autofocus autocomplete="off">
+  <button type="submit">Search</button>
+</form>
+
+<div class="tiles">
+  <a href="https://www.bing.com/">Bing</a>
+  <a href="https://www.bing.com/news">News</a>
+  <a href="https://www.bing.com/images">Images</a>
+  <a href="https://www.bing.com/maps">Maps</a>
+  <a href="https://www.bing.com/translator">Translator</a>
+</div>
+
+<div class="grid">
+  <section class="card"><h2>Wi-Fi</h2>
+    <div class="row"><button class="ghost" id="scan">Scan</button><span id="ip"></span></div>
+    <div id="nets"></div>
+    <div class="row"><input id="ssid" placeholder="SSID"><input id="pw" type="password" placeholder="Password"></div>
+    <button id="connect">Connect</button>
+  </section>
+
+  <section class="card"><h2>Volume</h2>
+    <div class="row"><input id="vol" type="range" min="0" max="100" style="flex:1"><span id="volv"></span></div>
+    <button class="ghost" id="mute">Mute / unmute</button>
+  </section>
+
+  <section class="card"><h2>Notes (~/Documents/notes.txt)</h2>
+    <textarea id="note"></textarea>
+    <div class="row"><button id="save">Save</button></div>
+  </section>
+
+  <section class="card"><h2>Power</h2>
+    <div class="row">
+      <button class="ghost" data-p="reboot">Restart</button>
+      <button class="danger" data-p="poweroff">Shut down</button>
+    </div>
+  </section>
+</div>
+<div id="msg"></div>
+
+<script>
+const T = document.querySelector('meta[name=breeze-token]').content;
+const $ = id => document.getElementById(id);
+const say = t => { $('msg').textContent = t; };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts,
+    headers: { 'X-BreezeOS-Token': T, 'Content-Type': 'application/json' } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const post = (p, body) => api(p, { method: 'POST', body: JSON.stringify(body || {}) });
+
+function tick() {
+  $('clock').textContent = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+setInterval(tick, 1000); tick();
+
+async function refresh() {
+  try {
+    const s = await api('/api/status');
+    $('host').textContent = s.hostname;
+    $('ip').textContent = s.ip;
+    if (s.volume !== null) { $('vol').value = s.volume; $('volv').textContent = s.volume + '%'; }
+  } catch (e) { say(e.message); }
+}
+
+$('vol').addEventListener('change', async e => {
+  try { await post('/api/volume', { level: +e.target.value }); $('volv').textContent = e.target.value + '%'; }
+  catch (x) { say(x.message); }
+});
+$('mute').onclick = () => post('/api/mute').catch(x => say(x.message));
+
+$('scan').onclick = async () => {
+  say('Scanning...');
+  try {
+    const { networks } = await api('/api/wifi/list');
+    const box = $('nets'); box.replaceChildren();
+    for (const n of networks) {
+      const d = document.createElement('div'); d.className = 'net';
+      const a = document.createElement('span'); a.textContent = (n.active ? '* ' : '') + n.ssid;
+      const b = document.createElement('span'); b.textContent = n.signal + '% ' + n.security;
+      d.append(a, b); d.onclick = () => { $('ssid').value = n.ssid; $('pw').focus(); };
+      box.append(d);
+    }
+    say(networks.length + ' networks');
+  } catch (x) { say(x.message); }
+};
+$('connect').onclick = async () => {
+  say('Connecting...');
+  try { await post('/api/wifi/connect', { ssid: $('ssid').value, password: $('pw').value }); say('Connected'); refresh(); }
+  catch (x) { say(x.message); }
+};
+
+api('/api/files/read?path=notes.txt').then(r => $('note').value = r.content).catch(() => {});
+$('save').onclick = () => post('/api/files/write', { path: 'notes.txt', content: $('note').value })
+  .then(() => say('Saved')).catch(x => say(x.message));
+
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  if (confirm === undefined) return;
+  const a = b.dataset.p;
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to confirm';
+    setTimeout(() => { b.dataset.armed = ''; b.textContent = a === 'reboot' ? 'Restart' : 'Shut down'; }, 4000); return; }
+  post('/api/power', { action: a }).catch(x => say(x.message));
+});
+
+refresh();
+</script>
+</body>
+</html>
