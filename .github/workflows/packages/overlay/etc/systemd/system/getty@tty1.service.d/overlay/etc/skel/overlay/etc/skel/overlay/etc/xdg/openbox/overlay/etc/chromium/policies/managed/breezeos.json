@@ -1,0 +1,17 @@
+{
+  "HomepageLocation": "http://127.0.0.1:5555/",
+  "HomepageIsNewTabPage": false,
+  "ShowHomeButton": true,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": ["http://127.0.0.1:5555/"],
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Bing",
+  "DefaultSearchProviderKeyword": "bing",
+  "DefaultSearchProviderSearchURL": "https://www.bing.com/search?q={searchTerms}",
+  "PasswordManagerEnabled": false,
+  "TranslateEnabled": false,
+  "MetricsReportingEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "DefaultBrowserSettingEnabled": false
+}
